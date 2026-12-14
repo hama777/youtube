@@ -8,8 +8,8 @@ import shutil
 import smtplib
 from email.mime.text import MIMEText
 
-# 26/11/06 v1.31 ログを出力するようにした
-version = "1.31"
+# 26/12/14 v1.32 21時以降に実行した場合にdailydataを出力するようにした
+version = "1.32"
 
 logf = ""
 appdir = os.path.dirname(os.path.abspath(__file__))
@@ -149,10 +149,17 @@ def main_proc() :
 
     curdate = datetime.datetime.now().strftime("%Y/%m/%d")
     curdatetime = datetime.datetime.now().strftime("%Y/%m/%d %H:%M:%S")
+    cur_hh = datetime.datetime.now().hour 
     logf = open(logfile,"a" , encoding='utf-8')
     logf.write(f'{curdatetime} ** start **\n')
     #   前回実行時と日付が変わったら dailydata を出力する
-    if curdate != prevdate :
+    # if curdate != prevdate :
+    #     dailydata_flg = 1 
+    #     shutil.copy(dailydata, dailydata_org)     #  アクセスエラーに備えて結果ファイルバックアップ
+    #     dailyf = open(dailydata,'a', encoding='utf-8')
+
+    #   21時以降に実行された場合、dailydata を出力する
+    if cur_hh >= 21 :
         dailydata_flg = 1 
         shutil.copy(dailydata, dailydata_org)     #  アクセスエラーに備えて結果ファイルバックアップ
         dailyf = open(dailydata,'a', encoding='utf-8')
