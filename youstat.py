@@ -9,8 +9,11 @@ from datetime import date,timedelta
 from ftplib import FTP_TLS
 from datetime import datetime as dt
 
-# 26/04/13 v1.70 vidが新規の時、最終再生日は空白にする
-version = "1.70"
+# 26/12/22 v2.00 運用のタイミングの変更による修正
+version = "2.00"
+
+#  you.py は 21時以降の実行時に本日の情報まとめを dailydata.txt に出力する
+#  youstat.py は同日中に本日分を集計する
 
 debug = 0
 logf = ""
@@ -48,6 +51,7 @@ monthly_info = {}  # 月別再生回数  キー  yymm 値  総再生回数
 mon_data = {}      # 今月のデータ(ランキング用)  キー  日付  値  再生回数  
 year_data = {}       
 coverrate_info = {}  # 網羅率の履歴   キー  日付  値  リスト(日、週、月、3ヶ月 それぞれの網羅率)
+df_cover = ""      #  網羅率のdf    "cvdate", "day", "week", "month", "quota" 
 ftp_host = ftp_user = ftp_pass = ftp_url =  ""
 pixela_url = ""
 pixela_token = ""
@@ -58,15 +62,16 @@ def main_proc() :
     read_videoid()
     read_dailydata()
     read_good_data()
-    read_coverrate()
     #read_selfmade_data()
     create_repcount_info()    
     create_daily_info()
     month_count()   
     create_selfmade_df()
     last_play_date()
-    parse_template()
     output_covering_rate()
+    read_coverrate()
+    parse_template()
+#    output_covering_rate()
     ftp_upload()
     post_pixela()
 
@@ -255,9 +260,12 @@ def read_selfmade_data() :
             "d_cnt": int, "w_cnt": int, "m_cnt": int, "q_cnt": int,
             "d_rate": float, "w_rate": float, "m_rate": float, "q_rate": float,
         },
-        parse_dates=["se_date"],     # se_date を日付として読み込み
-        date_parser=lambda x: pd.to_datetime(x, format="%y/%m/%d")
+#        parse_dates  は 3.14.5 では廃止になったため使わない
+#        parse_dates=["se_date"],     # se_date を日付として読み込み
+#        date_parser=lambda x: pd.to_datetime(x, format="%y/%m/%d")
     )
+    df_selfmade["se_date"] = pd.to_datetime(df_selfmade["se_date"], format="%y/%m/%d")
+
 
 #   vid ごとに最後に再生された日付を求め辞書  last_play_date_dict に格納する
 #     last_play_date_dict   キー  vid  値  最後に再生された日付
@@ -289,7 +297,7 @@ def selfmade_table(col) :
         if multi_col(n,col,15) :
             continue
         d = row['se_date']
-        d = d - timedelta(days=1)     # 実際の日付と1日ずれているので -1 日する
+        #d = d - timedelta(days=1)     # 実際の日付と1日ずれているので -1 日する
         date_str = d.strftime("%m/%d")
         out.write(f'<tr><td>{date_str}</td><td align="right">{row["d_cnt"]}</td><td align="right">{row["d_rate"]:.1f}%</td>'
                   f'<td align="right">{row["w_cnt"]/7:.2f}</td><td align="right">{row["w_rate"]:.1f}%</td>'
@@ -334,12 +342,10 @@ def create_selfmade_df() :
 def selfmade_graph() :
     for index,row in df_selfmade.tail(30).iterrows():   # 
         d = row['se_date']
-        d = d - timedelta(days=1)     # 実際の日付と1日ずれているので -1 日する
+#       d = d - timedelta(days=1)     # 実際の日付と1日ずれているので -1 日する
         date_str = d.strftime("%d")
         cnt = row["d_cnt"]
         out.write(f"['{date_str}',{cnt}],") 
-    
-    # TODO: 直近のデータが対象になっていない selfmade_table を改造する必要あり
 
 # 月ごとの自作件数グラフ
 def selfmade_month_graph() :
@@ -377,7 +383,7 @@ def days_in_month_or_until_today(yy: int, mm: int) -> int:
     # それ以外の場合は月の日数を返す
     return calendar.monthrange(yy, mm)[1]
 
-#   網羅率を取得する
+#   本日の(rep_infoの)網羅率を取得する
 def get_covering_rate() :
     key_list = ["day","week","mon","mon3"]     #  調査する期間
     cnt = {}
@@ -392,45 +398,8 @@ def get_covering_rate() :
     sum = len(rep_info)
     for k in key_list :
         rate[k] = cnt[k] / sum * 100
-    
+
     return rate
-
-#   網羅率の表示
-#   TODO:  直近40日までを表示する
-def covering_rate(col) :
-    n = 0 
-    coverrate_last = dict(list(coverrate_info.items())[-39:])  #  上限40件 今日の分1件を引く
-    #  ログの日付は前日のものなので日付は前日のものを表示する
-    for k,v in coverrate_last.items() :
-        n += 1
-        if multi_col(n,col,20) :
-            continue
-        k = k - timedelta(days=1)   # 表示は1日ずれているため
-        date_str = k.strftime("%y/%m/%d")
-        s = f'<tr><td>{date_str}</td><td align="right">{v[0]}</td><td align="right">{v[1]}</td>' \
-            f'<td align="right">{v[2]}</td><td align="right">{v[3]}</td></tr>\n'
-        out.write(s)
-
-    if col == 1 :
-        return 
-    rate = get_covering_rate()
-    d = yesterday.strftime("%y/%m/%d")
-    s = f"<tr><td>{d}</td><td align='right'>{rate['day']:5.1f}</td><td align='right'>{rate['week']:5.1f}</td>" \
-        f"<td align='right'>{rate['mon']:5.1f}</td><td align='right'>{rate['mon3']:5.1f}</td></tr>\n"
-    out.write(s)
-
-#   複数カラムの場合の判定
-#     n  ...  何行目か     col ... 何カラム目か   limit .. 何行表示するか
-#     表示しない場合(continueする場合) true を返す
-def multi_col(n,col,limit) :
-    if col == 1 :
-        if n > limit :
-            return True
-    if col == 2 :
-        if n <= limit :
-            return True
-    return False
-
 
 #   網羅率の出力
 #   TODO： 1日に2回実行したときは出力しないようにする
@@ -442,16 +411,65 @@ def output_covering_rate() :
     f.write(s)
     f.close()
 
+#   網羅率の表示
+#   TODO:  直近40日までを表示する
+def covering_rate_old(col) :
+    n = 0 
+    coverrate_last = dict(list(coverrate_info.items())[-39:])  #  上限40件 今日の分1件を引く
+    #  ログの日付は前日のものなので日付は前日のものを表示する
+    for k,v in coverrate_last.items() :
+        n += 1
+        if multi_col(n,col,20) :
+            continue
+        #k = k - timedelta(days=1)   # 表示は1日ずれているため
+        date_str = k.strftime("%y/%m/%d")
+        s = f'<tr><td>{date_str}</td><td align="right">{v[0]}</td><td align="right">{v[1]}</td>' \
+            f'<td align="right">{v[2]}</td><td align="right">{v[3]}</td></tr>\n'
+        out.write(s)
+
+    if col == 1 :
+        return 
+    # rate = get_covering_rate()
+    # d = yesterday.strftime("%y/%m/%d")
+    # s = f"<tr><td>{d}</td><td align='right'>{rate['day']:5.1f}</td><td align='right'>{rate['week']:5.1f}</td>" \
+    #     f"<td align='right'>{rate['mon']:5.1f}</td><td align='right'>{rate['mon3']:5.1f}</td></tr>\n"
+    # out.write(s)
+
+#   網羅率の表示
+#      coverrate_info の代わりに df_cover を使う
+def covering_rate(col) :
+    n = 0 
+    df_cover_latest = df_cover.tail(40)
+    for _,row  in df_cover_latest.iterrows() :
+        n += 1
+        if multi_col(n,col,20) :
+            continue
+        date_str = row["cvdate"].strftime("%y/%m/%d")
+        s = f'<tr><td>{date_str}</td><td align="right">{row["day"]}</td><td align="right">{row["week"]}</td>' \
+            f'<td align="right">{row["month"]}</td><td align="right">{row["quota"]}</td></tr>\n'
+        out.write(s)
+
+    if col == 1 :
+        return 
+
 #   網羅率グラフ
-def covering_rate_graph() :
+def covering_rate_graph_old() :
     coverrate_last = dict(list(coverrate_info.items())[-119:])  #  上限120件 今日の分1件を引く
     for k,v in coverrate_last.items() :
-        k = k - timedelta(days=1)          # 表示は1日ずれているため
+        #k = k - timedelta(days=1)          # 表示は1日ずれているため
         date_str = k.strftime("%m/%d")
         out.write(f"['{date_str}',{v[0]}],") 
     rate = get_covering_rate()
     d = yesterday.strftime("%m/%d")
     out.write(f"['{d}',{rate['day']}],")   #  前日の分は coverrate_info に含まれていないため
+
+#   網羅率グラフ
+#      coverrate_info の代わりに df_cover を使う
+def covering_rate_graph() :
+    df_cover_latest = df_cover.tail(120)
+    for _,row  in df_cover_latest.iterrows() :
+        date_str = row["cvdate"].strftime("%y/%m/%d")
+        out.write(f"['{date_str}',{row['day']}],") 
 
 #   網羅率ランキング
 def ranking_covering_rate() :
@@ -468,7 +486,7 @@ def ranking_covering_rate() :
     for _,row  in top.iterrows() :
         n += 1
         k = row['cvdate']
-        k = k - timedelta(days=1)          # 表示は1日ずれているため
+        #k = k - timedelta(days=1)          # 表示は1日ずれているため
         date_str = k.strftime("%y/%m/%d")
         v = row['day']
         out.write(f"<tr><td align=right>{n}</td><td>{date_str}</td><td align=right>{v}</td></tr>\n") 
@@ -620,13 +638,25 @@ def rank_common(rankdata,half) :
             if i >= 21  : 
                 return
 
-        chk_date = chk_date - datetime.timedelta(days=1)   # 実データと日付が1日ずれているので補正
+        #chk_date = chk_date - datetime.timedelta(days=1)   # 実データと日付が1日ずれているので補正
         date_str = chk_date.strftime('%y/%m/%d')
         dd = lastdate - datetime.timedelta(days=1)
         if  chk_date.date() == dd.date() :
             date_str = f'<span class=red>{date_str}</span>'
 
         out.write(f'<tr><td align="right">{i}</td><td>{date_str}</td><td align="right">{cnt}</td></tr>')
+
+#   複数カラムの場合の判定
+#     n  ...  何行目か     col ... 何カラム目か   limit .. 何行表示するか
+#     表示しない場合(continueする場合) true を返す
+def multi_col(n,col,limit) :
+    if col == 1 :
+        if n > limit :
+            return True
+    if col == 2 :
+        if n <= limit :
+            return True
+    return False
 
 def post_pixela() :
     if debug == 1 :
@@ -651,6 +681,7 @@ def daily_graph() :
     for chk_date,cnt in daily_info.items() :
         if chk_date >= startdate :
             dd = chk_date - datetime.timedelta(days=1)   # 実データと日付が1日ずれているので補正
+            dd = chk_date 
             dd = dd.day
             out.write(f"['{dd}',{cnt}],") 
 
