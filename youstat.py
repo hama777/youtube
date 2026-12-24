@@ -9,8 +9,8 @@ from datetime import date,timedelta
 from ftplib import FTP_TLS
 from datetime import datetime as dt
 
-# 26/12/22 v2.00 運用のタイミングの変更による修正
-version = "2.00"
+# 26/12/24 v2.01 日グラフの補正を削除
+version = "2.01"
 
 #  you.py は 21時以降の実行時に本日の情報まとめを dailydata.txt に出力する
 #  youstat.py は同日中に本日分を集計する
@@ -680,7 +680,7 @@ def daily_graph() :
     startdate =  lastdate - timedelta(check_days)
     for chk_date,cnt in daily_info.items() :
         if chk_date >= startdate :
-            dd = chk_date - datetime.timedelta(days=1)   # 実データと日付が1日ずれているので補正
+#            dd = chk_date - datetime.timedelta(days=1)   # 実データと日付が1日ずれているので補正
             dd = chk_date 
             dd = dd.day
             out.write(f"['{dd}',{cnt}],") 
