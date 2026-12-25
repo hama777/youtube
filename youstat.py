@@ -9,8 +9,8 @@ from datetime import date,timedelta
 from ftplib import FTP_TLS
 from datetime import datetime as dt
 
-# 26/12/24 v2.01 日グラフの補正を削除
-version = "2.01"
+# 26/12/25 v2.02 網羅率、自作曲集計で出力の日付をdailydataの最終日とした
+version = "2.02"
 
 #  you.py は 21時以降の実行時に本日の情報まとめを dailydata.txt に出力する
 #  youstat.py は同日中に本日分を集計する
@@ -331,7 +331,8 @@ def create_selfmade_df() :
 
     #  本日分のファイル出力
     f = open(selfmadefile,'a', encoding='utf-8')
-    date_str = today_date.strftime("%y/%m/%d")
+    #date_str = today_date.strftime("%y/%m/%d")
+    date_str = lastdate.strftime("%y/%m/%d")
     f.write(f'{date_str}\t{day}\t{week}\t{mon}\t{mon3}\t{day_rate:.2f}\t{week_rate:.2f}\t{mon_rate:.2f}\t{mon3_rate:.2f}\n')
     f.close()
 
@@ -406,7 +407,8 @@ def get_covering_rate() :
 def output_covering_rate() :
     rate = get_covering_rate()
     f = open(coverratefile , 'a', encoding='utf-8')
-    d = today_date.strftime("%y/%m/%d")
+    #d = today_date.strftime("%y/%m/%d")
+    d = lastdate.strftime("%y/%m/%d")
     s = f"{d}\t{rate['day']:5.1f}\t{rate['week']:5.1f}\t{rate['mon']:5.1f}\t{rate['mon3']:5.1f}\n"
     f.write(s)
     f.close()
@@ -640,7 +642,8 @@ def rank_common(rankdata,half) :
 
         #chk_date = chk_date - datetime.timedelta(days=1)   # 実データと日付が1日ずれているので補正
         date_str = chk_date.strftime('%y/%m/%d')
-        dd = lastdate - datetime.timedelta(days=1)
+        #dd = lastdate - datetime.timedelta(days=1)
+        dd = lastdate 
         if  chk_date.date() == dd.date() :
             date_str = f'<span class=red>{date_str}</span>'
 
@@ -669,11 +672,12 @@ def post_pixela() :
         if chk_date < startdate :
             continue
         data = {}
-        dd = chk_date - datetime.timedelta(days=1)   # 実データと日付が1日ずれているので補正
+        #dd = chk_date - datetime.timedelta(days=1)   # 実データと日付が1日ずれているので補正
+        dd = chk_date 
         dd = dd.strftime('%Y%m%d') 
         data['date'] = dd
         data['quantity'] = str(cnt)
-        response = requests.post(url=pixela_url, json=data, headers=headers,verify=False)
+        response = requests.post(url=pixela_url, json=data, headers=headers,verify=True)
 
 def daily_graph() :
     check_days = 30
